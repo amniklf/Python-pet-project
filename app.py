@@ -1,3 +1,4 @@
+import math
 import os
 
 import pandas as pd
@@ -7,6 +8,7 @@ from dotenv import load_dotenv
 from plotly.subplots import make_subplots
 
 from src.analysis.aggregate import add_sentiment, daily_sentiment
+from src.analysis.backtest import backtest_signal
 from src.analysis.correlation import describe_strength, sentiment_return_correlations
 from src.analysis.indicators import sma
 from src.analysis.signal_builder import build_signal
@@ -30,6 +32,8 @@ def get_finnhub_key() -> str:
         return ""
 
 
+# Исключения НЕ кэшируются: если функция упала, при следующем запуске
+# она выполнится заново. Кэшируются только успешные результаты.
 @st.cache_data(ttl=600)
 def get_cached_history(ticker: str, period: str):
     return fetch_stock_history(ticker, period)
@@ -38,6 +42,11 @@ def get_cached_history(ticker: str, period: str):
 @st.cache_data(ttl=600)
 def get_cached_news(ticker: str, api_key: str, days: int):
     return fetch_stock_news(ticker, api_key, days)
+
+
+@st.cache_data(ttl=600)
+def get_cached_backtest(full_prices, daily, start):
+    return backtest_signal(full_prices, daily, start)
 
 
 def build_chart(prices, sma20, graph_type: str, ticker: str, daily) -> go.Figure:
@@ -71,14 +80,17 @@ def build_chart(prices, sma20, graph_type: str, ticker: str, daily) -> go.Figure
                           "<br>Новостей: %{customdata[0]}<extra></extra>",
         ), secondary_y=True)
         limit = max(0.3, float(rel.abs().max()))
+        step = 0.1 if limit <= 0.5 else 0.2
+        limit = math.ceil(limit / step) * step  # округляем границу до кратной шагу
         fig.update_yaxes(title_text="Тональность (отклонение)", range=[-limit, limit],
+                         tickmode="linear", tick0=0, dtick=step,
                          showgrid=False, secondary_y=True)
 
     fig.update_yaxes(title_text="Цена (USD)", secondary_y=False)
     fig.update_layout(title=f"{ticker}: цена и новостной фон",
                       xaxis_title="Дата", template="plotly_dark",
                       legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-margin=dict(t=100),)
+                      margin=dict(t=100))
     return fig
 
 
@@ -93,6 +105,20 @@ def render_analytics(prices, full_prices, daily) -> None:
             st.write(f"**{c.name}** ({c.score:+.2f}, вес {c.weight}): {c.detail}")
         st.caption("Это не прогноз и не инвестиционный совет, а упрощённая эвристика "
                    "с весами, подобранными вручную.")
+
+    st.subheader("Проверка сигнала на истории")
+    bt, bt_table = get_cached_backtest(full_prices, daily, prices.index[0])
+    if bt is None or bt.hit_rate is None:
+        st.info("Недостаточно данных для проверки.")
+    else:
+        c1, c2 = st.columns(2)
+        c1.metric("Угадано направление", f"{bt.hit_rate:.0%}")
+        c2.metric("Ставка «всегда на рост»", f"{bt.baseline_up_rate:.0%}")
+        st.caption(f"Дней с явным сигналом: {bt.n_directional} из {bt.n_days}. Сигнал на каждый "
+                   "день считается только по данным, известным на этот день. При небольшом числе "
+                   "дней разница в несколько процентов не отличима от случайной.")
+        with st.expander("Сигнал по дням"):
+            st.dataframe(bt_table.rename(columns={"score": "Оценка", "next_return": "Доходность след. дня"}))
 
     st.subheader("Связь тональности и доходности")
     if daily is None or daily.empty:
@@ -128,6 +154,8 @@ def render_news(scored_news: list[dict], limit: int = 10) -> None:
 
 
 # ---------- Интерфейс ----------
+# Streamlit перезапускает этот скрипт целиком при каждом действии пользователя,
+# поэтому кнопки и session_state не нужны: данные берутся из кэша.
 
 st.title("Анализатор акций")
 
@@ -138,8 +166,9 @@ graph_type = col3.selectbox("График:", ["Линейный", "Японск�
 
 if not ticker:
     st.info("Введите тикер.")
-    st.stop()
+    st.stop()  # прекращает выполнение скрипта в этом месте
 
+# Котировки: full_prices (с запасом) для индикаторов, prices (окно) для графика
 try:
     with st.spinner("Загружаю котировки..."):
         history = get_cached_history(ticker, FETCH_PERIOD[period])
@@ -147,7 +176,8 @@ except StockDataError as e:
     st.error(str(e))
     st.stop()
 
-
+# yfinance отдаёт индекс с часовым поясом биржи; убираем пояс (оставляя местную дату),
+# чтобы цены и новости лежали на одной оси времени
 full_prices = history.copy()
 if full_prices.index.tz is not None:
     full_prices.index = full_prices.index.tz_localize(None)
@@ -163,6 +193,9 @@ try:
         news = get_cached_news(ticker, get_finnhub_key(), PERIOD_DAYS[period])
     scored_news = add_sentiment(news)
     daily = daily_sentiment(scored_news)
+    if not daily.empty and "sentiment_rel" not in daily:
+        # центрирование: отклонение от среднего уровня этого тикера
+        daily["sentiment_rel"] = daily["sentiment"] - daily["sentiment"].mean()
 except NewsError as e:
     news_error = str(e)
 

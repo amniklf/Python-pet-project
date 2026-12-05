@@ -6,3 +6,4 @@ requests>=2.32
 python-dotenv>=1.0
 vaderSentiment>=3.3
 scipy>=1.13
+pytest>=8.0
