@@ -18,20 +18,16 @@ class BacktestResult:
 def backtest_signal(
     full_prices: pd.DataFrame, daily: pd.DataFrame | None, start: pd.Timestamp
 ) -> tuple[BacktestResult | None, pd.DataFrame]:
-    """
-    Проверка сигнала на истории. Для каждого дня t >= start сигнал считается только
-    по данным, известным на конец дня t (цены и новости до t включительно), и
-    сравнивается с доходностью следующего дня. Использовать при расчёте данные после t
-    нельзя: иначе результат окажется завышенным (look-ahead bias).
-    Возвращает итоги и таблицу по дням (date, score, next_return).
-    """
+    """Проверка сигнала на истории. Для каждого дня t >= start сигнал считается только по данным,
+    известным на конец дня t (цены и новости до t включительно), и сравнивается с доходностью следующего дня
+    Возвращает итоги и таблицу по дням (date, score, next_return)"""
     next_return = full_prices["Close"].pct_change().shift(-1)  # в строке t: доходность дня t+1
     have_news = daily is not None and not daily.empty
 
     rows = []
     for t in full_prices.index[full_prices.index >= start]:
         if pd.isna(next_return.loc[t]):
-            continue  # последний день: результата ещё нет
+            continue  # последний день результата ещё нет
         signal = build_signal(
             full_prices.loc[:t],                     
             daily.loc[:t] if have_news else None,    # все только до t
