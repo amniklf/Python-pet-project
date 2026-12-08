@@ -4,8 +4,8 @@ from datetime import date, datetime, timedelta, timezone
 import requests
 
 FINNHUB_URL = "https://finnhub.io/api/v1/company-news"
-WINDOW_DAYS = 7   # размер окна: в одном окне новостей меньше потолка Finnhub (~250)
-MAX_WORKERS = 2   # параллельных запросов (лимит бесплатного тарифа: 60 в минуту)
+WINDOW_DAYS = 7
+MAX_WORKERS = 2
 
 
 class NewsError(Exception):
@@ -23,9 +23,15 @@ def _fetch_window(ticker: str, api_key: str, start: date, end: date) -> list[dic
     try:
         response = requests.get(FINNHUB_URL, params=params, timeout=10)
         response.raise_for_status()  # превращает HTTP 401/429/500 в исключение
-        return response.json()
+        data = response.json()
     except (requests.RequestException, ValueError) as e:
-        raise NewsError(f"Ошибка при запросе к Finnhub: {e}") from e
+        # requests кладёт в текст ошибки полный URL вместе с токеном. Текст попадает
+        # на экран, поэтому ключ вырезаем
+        raise NewsError(f"Ошибка при запросе к Finnhub: {str(e).replace(api_key, '***')}") from e
+
+    if not isinstance(data, list):  # при сбое API может прийти словарь вместо списка
+        raise NewsError("Finnhub вернул неожиданный ответ.")
+    return data
 
 
 def _split_into_windows(start: date, end: date) -> list[tuple[date, date]]:
