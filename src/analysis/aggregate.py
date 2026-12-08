@@ -1,9 +1,7 @@
 import pandas as pd
-
 from src.analysis.sentiment import score_sentiment
 
-# Торговые дни считаются по времени биржи, поэтому группируем новости по дате в Нью-Йорке
-MARKET_TZ = "America/New_York"
+MARKET_TZ = "Europe/Moscow"
 
 
 def add_sentiment(news: list[dict]) -> list[dict]:
@@ -15,10 +13,8 @@ def add_sentiment(news: list[dict]) -> list[dict]:
 
 
 def daily_sentiment(scored_news: list[dict]) -> pd.DataFrame:
-    """
-    Средняя тональность и число новостей по дням.
-    Индекс: дата (без времени и часового пояса). Колонки: sentiment, count.
-    """
+    """Средняя тональность и число новостей по дням.
+    Индекс: дата (без времени и часового пояса). Колонки: sentiment, count"""
     if not scored_news:
         return pd.DataFrame(columns=["sentiment", "count"])
 
