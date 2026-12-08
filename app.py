@@ -22,18 +22,10 @@ FETCH_PERIOD = {"1mo": "6mo", "3mo": "1y", "6mo": "1y", "1y": "2y"}
 
 
 def get_finnhub_key() -> str:
-    """Ключ берём из переменной окружения (.env) или из .streamlit/secrets.toml."""
-    key = os.getenv("FINNHUB_API_KEY")
-    if key:
-        return key
-    try:
-        return st.secrets["FINNHUB_API_KEY"]
-    except (KeyError, FileNotFoundError):
-        return ""
+    """Ключ берём из переменной окружения (.env)."""
+    return (os.getenv("FINNHUB_API_KEY") or "").strip()
 
 
-# Исключения НЕ кэшируются: если функция упала, при следующем запуске
-# она выполнится заново. Кэшируются только успешные результаты.
 @st.cache_data(ttl=600)
 def get_cached_history(ticker: str, period: str):
     return fetch_stock_history(ticker, period)
@@ -153,10 +145,6 @@ def render_news(scored_news: list[dict], limit: int = 10) -> None:
         st.divider()
 
 
-# ---------- Интерфейс ----------
-# Streamlit перезапускает этот скрипт целиком при каждом действии пользователя,
-# поэтому кнопки и session_state не нужны: данные берутся из кэша.
-
 st.title("Анализатор акций")
 
 col1, col2, col3 = st.columns([2, 1, 1])
@@ -166,7 +154,7 @@ graph_type = col3.selectbox("График:", ["Линейный", "Японск�
 
 if not ticker:
     st.info("Введите тикер.")
-    st.stop()  # прекращает выполнение скрипта в этом месте
+    st.stop()
 
 # Котировки: full_prices (с запасом) для индикаторов, prices (окно) для графика
 try:
@@ -184,9 +172,8 @@ if full_prices.index.tz is not None:
 
 cutoff = full_prices.index.max() - pd.Timedelta(days=PERIOD_DAYS[period])
 prices = full_prices[full_prices.index > cutoff]
-sma20 = sma(full_prices["Close"], 20).loc[prices.index]  # считаем на всём, показываем окно
+sma20 = sma(full_prices["Close"], 20).loc[prices.index]
 
-# Новости и тональность. Если новости недоступны, цены и индикаторы всё равно показываем
 scored_news, daily, news_error = None, None, None
 try:
     with st.spinner("Загружаю новости..."):
