@@ -3,23 +3,20 @@ from dataclasses import dataclass
 import pandas as pd
 from scipy.stats import pearsonr
 
-MIN_PAIRS = 10  # меньше пар считать корреляцию бессмысленно
-
+MIN_PAIRS = 10
 
 @dataclass
 class CorrelationResult:
     lag: int         # 0: тональность и доходность в один день; 1: доходность на следующий день
-    r: float         # коэффициент корреляции Пирсона, от -1 до +1
+    r: float         # коэффициент корреляции Пирсона от -1 до +1
     p_value: float   # вероятность получить такое r случайно, если связи нет
     n: int           # число пар (день с новостями, доходность)
 
 
 def align_to_trading_days(daily: pd.DataFrame, trading_days: pd.DatetimeIndex) -> pd.Series:
-    """
-    Привязывает тональность к торговым дням. Новость, вышедшая в выходной,
+    """Привязывает тональность к торговым дням. Новость, вышедшая в выходной,
     не может повлиять на цену до открытия биржи, поэтому уходит на ближайший
-    следующий торговый день. Если в такой день несколько дат, усредняем с весом по числу новостей.
-    """
+    следующий торговый день. Если в такой день несколько дат, усредняем с весом по числу новостей"""
     pos = trading_days.searchsorted(daily.index)  # индекс первого торгового дня >= даты новости
     valid = pos < len(trading_days)               # новости после последнего торгового дня отбрасываем
     d = daily[valid].copy()
@@ -32,10 +29,8 @@ def align_to_trading_days(daily: pd.DataFrame, trading_days: pd.DatetimeIndex) -
 def sentiment_return_correlations(
     prices: pd.DataFrame, daily: pd.DataFrame, lags: tuple[int, ...] = (0, 1)
 ) -> list[CorrelationResult]:
-    """
-    Корреляция дневной тональности с дневной доходностью (изменение Close в процентах).
-    Возвращает результаты только для лагов, где хватило данных.
-    """
+    """Корреляция дневной тональности с дневной доходностью (изменение Close в процентах).
+    Возвращает результаты только для лагов, где хватило данных"""
     if daily.empty:
         return []
 
@@ -54,7 +49,6 @@ def sentiment_return_correlations(
 
 
 def describe_strength(r: float) -> str:
-    """Словесная оценка силы связи по модулю r (условные границы)."""
     a = abs(r)
     if a < 0.1:
         strength = "связи практически нет"
