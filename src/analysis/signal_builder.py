@@ -1,24 +1,21 @@
 from dataclasses import dataclass
-
 import pandas as pd
-
 from src.analysis.indicators import rsi, sma
 
-# Веса компонентов. Подобраны на глаз и не проверены на истории: это допущение модели.
-# Новости весят меньше, пока корреляция с ценой не подтверждена.
+
 WEIGHTS = {"trend": 0.4, "rsi": 0.3, "news": 0.3}
 
-RECENT_DAYS = 7       # "свежий" новостной фон: последние N дней
-MIN_NEWS_DAYS = 10    # меньше дней с новостями: база для сравнения ненадёжна
-NEWS_SCALE = 0.2      # отклонение тональности, которое считаем "максимальным" (даёт оценку ±1)
+RECENT_DAYS = 7
+MIN_NEWS_DAYS = 10
+NEWS_SCALE = 0.2      # отклонение тональности, которое даёт оценку +-1
 
 
 @dataclass
 class Component:
     name: str
-    score: float   # от -1 (медвежий) до +1 (бычий)
+    score: float   # от -1 до +1
     weight: float
-    detail: str    # пояснение для пользователя
+    detail: str
 
 
 @dataclass
@@ -33,7 +30,7 @@ def _sign(x: float) -> float:
 
 
 def _weighted_mean(df: pd.DataFrame) -> float:
-    """Средняя тональность с весом по числу новостей в день."""
+    """Средняя тональность с весом по числу новостей в день"""
     return (df["sentiment"] * df["count"]).sum() / df["count"].sum()
 
 
@@ -50,11 +47,9 @@ def _label(score: float) -> str:
 
 
 def build_signal(prices: pd.DataFrame, daily: pd.DataFrame | None) -> SignalResult | None:
-    """
-    Индикативная оценка направления цены от -1 до +1 из трёх компонентов:
+    """Индикативная оценка направления цены от -1 до +1 из трёх компонентов:
     тренд (SMA), импульс (RSI), новостной фон. Использует только те компоненты,
-    для которых хватает данных, веса пересчитываются. Нет данных ни для одного: None.
-    """
+    для которых хватает данных, веса пересчитываются. Нет данных ни для одного: None"""
     close = prices["Close"]
     components: list[Component] = []
 

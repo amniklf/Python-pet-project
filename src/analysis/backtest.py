@@ -8,7 +8,7 @@ NEUTRAL_BAND = 0.15
 @dataclass
 class BacktestResult:
     n_days: int                        # дней, для которых известен результат следующего дня
-    n_directional: int                 # из них с явным (не нейтральным) сигналом
+    n_directional: int                 # из них с не нейтральным сигналом
     hit_rate: float | None             # доля дней, где направление сигнала совпало с движением цены
     baseline_up_rate: float            # доля растущих дней: точность ставки "всегда на рост"
     avg_return_bullish: float | None   # средняя доходность на следующий день после бычьего сигнала
